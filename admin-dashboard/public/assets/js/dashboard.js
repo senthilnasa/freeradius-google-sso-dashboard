@@ -30,15 +30,8 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Mobile sidebar toggle
-    const menuToggle = document.getElementById('menu-toggle');
-    const sidebar = document.querySelector('.sidebar');
-
-    if (menuToggle && sidebar) {
-        menuToggle.addEventListener('click', function() {
-            sidebar.classList.toggle('active');
-        });
-    }
+    // Mobile sidebar toggle - handled by global function below
+    // (kept for backwards compatibility)
 
     // Form validation
     const forms = document.querySelectorAll('form[data-validate]');
@@ -99,3 +92,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
+
+
+// Mobile sidebar toggle function (global)
+function toggleMobileSidebar() {
+    const sidebar = document.querySelector('.sidebar');
+    const overlay = document.querySelector('.sidebar-overlay');
+
+    if (sidebar && overlay) {
+        sidebar.classList.toggle('mobile-active');
+        overlay.classList.toggle('active');
+    }
+}

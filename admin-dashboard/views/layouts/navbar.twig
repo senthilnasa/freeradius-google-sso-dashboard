@@ -1,4 +1,7 @@
 <nav class="navbar">
+    <button class="mobile-menu-toggle" onclick="toggleMobileSidebar()">
+        <i class="fas fa-bars"></i>
+    </button>
     <div class="navbar-brand">
         <h2>{{ app_name }}</h2>
     </div>
@@ -21,3 +24,4 @@
         </div>
     </div>
 </nav>
+<div class="sidebar-overlay" onclick="toggleMobileSidebar()"></div>

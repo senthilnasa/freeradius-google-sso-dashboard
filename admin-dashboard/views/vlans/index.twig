@@ -1,0 +1,466 @@
+{% extends 'layouts/base.twig' %}
+
+{% block content %}
+<div class="content-header">
+    <div class="content-header-left">
+        <h1>{{ title }}</h1>
+        <p>Manage VLAN assignment rules for dynamic VLAN allocation based on email domains</p>
+    </div>
+    <div class="content-header-right">
+        {% if user.canManageUsers() %}
+            <a href="/vlans/create" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Create VLAN Rule
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon bg-primary">
+            <i class="fas fa-list"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-value">{{ stats.total_rules }}</div>
+            <div class="stat-label">Total Rules</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon bg-success">
+            <i class="fas fa-check-circle"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-value">{{ stats.enabled_rules }}</div>
+            <div class="stat-label">Enabled Rules</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon bg-info">
+            <i class="fas fa-network-wired"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-value">{{ stats.unique_vlans }}</div>
+            <div class="stat-label">Unique VLANs</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon bg-warning">
+            <i class="fas fa-globe"></i>
+        </div>
+        <div class="stat-content">
+            <div class="stat-value">{{ stats.unique_domains }}</div>
+            <div class="stat-label">Domains</div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters and Actions -->
+<div class="panel">
+    <div class="panel-header">
+        <h3>Filter & Actions</h3>
+    </div>
+    <div class="panel-body">
+        <form method="GET" action="/vlans" class="filter-form">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Domain</label>
+                    <select name="domain" class="form-control">
+                        <option value="">All Domains</option>
+                        {% for domain in domains %}
+                            <option value="{{ domain }}" {% if filters.domain == domain %}selected{% endif %}>
+                                {{ domain }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select name="enabled" class="form-control">
+                        <option value="all" {% if filters.enabled == 'all' %}selected{% endif %}>All</option>
+                        <option value="1" {% if filters.enabled == '1' %}selected{% endif %}>Enabled</option>
+                        <option value="0" {% if filters.enabled == '0' %}selected{% endif %}>Disabled</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-filter"></i> Filter
+                    </button>
+                    <a href="/vlans" class="btn btn-secondary">
+                        <i class="fas fa-times"></i> Clear
+                    </a>
+                </div>
+            </div>
+        </form>
+
+        <div class="action-buttons">
+            {% if user.canManageUsers() %}
+                <a href="/vlans/export" class="btn btn-success">
+                    <i class="fas fa-download"></i> Export JSON
+                </a>
+                <button type="button" class="btn btn-info" onclick="showImportModal()">
+                    <i class="fas fa-upload"></i> Import JSON
+                </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- VLAN Rules Table -->
+<div class="panel">
+    <div class="panel-header">
+        <h3>VLAN Rules ({{ pagination.total_records }} total)</h3>
+    </div>
+    <div class="panel-body">
+        {% if vlans|length > 0 %}
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Priority</th>
+                            <th>Domain</th>
+                            <th>Key/Suffix</th>
+                            <th>User Type</th>
+                            <th>VLAN ID</th>
+                            <th>Description</th>
+                            <th>Status</th>
+                            <th>Active Sessions</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for vlan in vlans %}
+                            <tr id="vlan-row-{{ vlan.id }}" class="{% if not vlan.enabled %}disabled-row{% endif %}">
+                                <td>
+                                    <span class="badge badge-secondary">{{ vlan.priority }}</span>
+                                </td>
+                                <td>
+                                    <strong>{{ vlan.domain }}</strong>
+                                </td>
+                                <td>
+                                    {% if vlan.key %}
+                                        <code>{{ vlan.key }}</code>
+                                    {% else %}
+                                        <span class="text-muted">(default)</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ vlan.user_type }}</td>
+                                <td>
+                                    <span class="badge badge-primary">VLAN {{ vlan.vlan_id }}</span>
+                                </td>
+                                <td>
+                                    <small class="text-muted">{{ vlan.description|default('—') }}</small>
+                                </td>
+                                <td>
+                                    <span class="status-badge status-{{ vlan.enabled ? 'active' : 'inactive' }}" id="status-{{ vlan.id }}">
+                                        {{ vlan.enabled ? 'Enabled' : 'Disabled' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% set sessions = 0 %}
+                                    {% for stat in stats.active_sessions_by_vlan %}
+                                        {% if stat.vlan_id == vlan.vlan_id and stat.user_type == vlan.user_type %}
+                                            {% set sessions = stat.session_count %}
+                                        {% endif %}
+                                    {% endfor %}
+                                    <span class="badge badge-info">{{ sessions }}</span>
+                                </td>
+                                <td class="actions">
+                                    {% if user.canManageUsers() %}
+                                        <button onclick="toggleVlan({{ vlan.id }})" class="btn btn-sm btn-{{ vlan.enabled ? 'warning' : 'success' }}" title="{{ vlan.enabled ? 'Disable' : 'Enable' }}">
+                                            <i class="fas fa-{{ vlan.enabled ? 'toggle-on' : 'toggle-off' }}"></i>
+                                        </button>
+                                        <a href="/vlans/{{ vlan.id }}/edit" class="btn btn-sm btn-primary" title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
+                                        <button onclick="deleteVlan({{ vlan.id }}, '{{ vlan.domain }}', '{{ vlan.user_type }}')" class="btn btn-sm btn-danger" title="Delete">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            {% if pagination.total_pages > 1 %}
+                <div class="pagination">
+                    {% if pagination.current_page > 1 %}
+                        <a href="?page={{ pagination.current_page - 1 }}&domain={{ filters.domain }}&enabled={{ filters.enabled }}" class="btn btn-sm btn-secondary">
+                            <i class="fas fa-chevron-left"></i> Previous
+                        </a>
+                    {% endif %}
+
+                    <span class="pagination-info">
+                        Page {{ pagination.current_page }} of {{ pagination.total_pages }}
+                    </span>
+
+                    {% if pagination.current_page < pagination.total_pages %}
+                        <a href="?page={{ pagination.current_page + 1 }}&domain={{ filters.domain }}&enabled={{ filters.enabled }}" class="btn btn-sm btn-secondary">
+                            Next <i class="fas fa-chevron-right"></i>
+                        </a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="empty-state">
+                <i class="fas fa-network-wired"></i>
+                <h3>No VLAN Rules Found</h3>
+                <p>Create your first VLAN rule to get started with dynamic VLAN assignment.</p>
+                {% if user.canManageUsers() %}
+                    <a href="/vlans/create" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Create VLAN Rule
+                    </a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Sessions Without VLAN Assignment -->
+{% if stats.sessions_without_vlan > 0 %}
+    <div class="panel panel-warning">
+        <div class="panel-header">
+            <h3>⚠️ Warning: Sessions Without VLAN Assignment</h3>
+        </div>
+        <div class="panel-body">
+            <p>There are <strong>{{ stats.sessions_without_vlan }}</strong> active sessions without VLAN assignment. This may indicate missing VLAN rules for certain email domains.</p>
+            <a href="/reports/sessions-without-vlan" class="btn btn-warning">View Details</a>
+        </div>
+    </div>
+{% endif %}
+
+<!-- Import Modal -->
+<div id="importModal" class="modal" style="display: none;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Import VLAN Rules from JSON</h3>
+            <button class="close-modal" onclick="hideImportModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form method="POST" action="/vlans/import" id="importForm">
+                <div class="form-group">
+                    <label>JSON Data</label>
+                    <textarea name="json_data" rows="15" class="form-control" placeholder='[
+  {
+    "domain": "example.com",
+    "key": ".faculty",
+    "Type": "Faculty",
+    "VLAN": "10",
+    "priority": 10,
+    "description": "Faculty members"
+  }
+]' required></textarea>
+                    <small class="form-text">Paste your VLAN rules in JSON format. Each rule should have: domain, key, Type (user_type), VLAN (vlan_id), priority, and description.</small>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-upload"></i> Import
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="hideImportModal()">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleVlan(id) {
+    if (!confirm('Are you sure you want to toggle this VLAN rule?')) {
+        return;
+    }
+
+    fetch('/vlans/' + id + '/toggle', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('Error: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+    });
+}
+
+function deleteVlan(id, domain, userType) {
+    if (!confirm('Are you sure you want to delete this VLAN rule?\n\nDomain: ' + domain + '\nUser Type: ' + userType)) {
+        return;
+    }
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/vlans/' + id + '/delete';
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function showImportModal() {
+    document.getElementById('importModal').style.display = 'flex';
+}
+
+function hideImportModal() {
+    document.getElementById('importModal').style.display = 'none';
+}
+
+// Close modal when clicking outside
+window.onclick = function(event) {
+    const modal = document.getElementById('importModal');
+    if (event.target == modal) {
+        hideImportModal();
+    }
+}
+</script>
+
+<style>
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: white;
+    border-radius: 8px;
+    padding: 1.5rem;
+    display: flex;
+    align-items: center;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.stat-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 1rem;
+    color: white;
+    font-size: 24px;
+}
+
+.stat-icon.bg-primary { background: #667eea; }
+.stat-icon.bg-success { background: #10b981; }
+.stat-icon.bg-info { background: #3b82f6; }
+.stat-icon.bg-warning { background: #f59e0b; }
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: bold;
+    color: #1f2937;
+}
+
+.stat-label {
+    color: #6b7280;
+    font-size: 0.875rem;
+}
+
+.filter-form .form-row {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.action-buttons {
+    margin-top: 1rem;
+    display: flex;
+    gap: 0.5rem;
+}
+
+.disabled-row {
+    opacity: 0.6;
+    background: #f9fafb;
+}
+
+.status-badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.status-active {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.status-inactive {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-content {
+    background: white;
+    border-radius: 8px;
+    max-width: 600px;
+    width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.modal-header {
+    padding: 1.5rem;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.modal-body {
+    padding: 1.5rem;
+}
+
+.close-modal {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #6b7280;
+}
+
+.close-modal:hover {
+    color: #1f2937;
+}
+
+.panel-warning {
+    border-left: 4px solid #f59e0b;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: #6b7280;
+}
+
+.empty-state i {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}
+</style>
+{% endblock %}

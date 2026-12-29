@@ -1,0 +1,318 @@
+{% extends 'layouts/base.twig' %}
+
+{% block content %}
+<div class="content-header">
+    <div class="content-header-left">
+        <h1>{{ title }}</h1>
+        <p>Edit VLAN assignment rule</p>
+    </div>
+    <div class="content-header-right">
+        <a href="/vlans" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Back to VLAN Rules
+        </a>
+    </div>
+</div>
+
+{% if activeSessionCount > 0 %}
+<div class="alert alert-warning">
+    <i class="fas fa-exclamation-triangle"></i>
+    <strong>Warning:</strong> This VLAN rule is currently assigned to <strong>{{ activeSessionCount }}</strong> active session(s).
+    Changes to this rule will affect future authentications, but existing sessions will remain on their current VLAN until they disconnect.
+</div>
+{% endif %}
+
+<div class="panel">
+    <div class="panel-header">
+        <h3>VLAN Rule Details</h3>
+    </div>
+    <div class="panel-body">
+        <form method="POST" action="/vlans/{{ vlanRule.id }}/update" id="vlanForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="form-group">
+                <label for="domain">Email Domain <span class="required">*</span></label>
+                <input type="text" id="domain" name="domain" class="form-control"
+                       placeholder="example.com" value="{{ vlanRule.domain }}" required>
+                <small class="form-text">The email domain to match (e.g., krea.edu.in). Use * for wildcard/fallback.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="key">Email Suffix/Key</label>
+                <input type="text" id="key" name="key" class="form-control"
+                       placeholder=".faculty" value="{{ vlanRule.key }}">
+                <small class="form-text">Optional username suffix to match (e.g., .faculty, .student). Leave empty for default domain rule.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="user_type">User Type <span class="required">*</span></label>
+                <input type="text" id="user_type" name="user_type" class="form-control"
+                       placeholder="Faculty" value="{{ vlanRule.user_type }}" required>
+                <small class="form-text">Descriptive user type (e.g., Faculty, Student, Staff, Guest).</small>
+            </div>
+
+            <div class="form-group">
+                <label for="vlan_id">VLAN ID <span class="required">*</span></label>
+                <input type="number" id="vlan_id" name="vlan_id" class="form-control"
+                       min="1" max="4094" placeholder="10" value="{{ vlanRule.vlan_id }}" required>
+                <small class="form-text">VLAN ID to assign (1-4094). Common: Faculty=10, Student=20, Staff=30, Guest=40.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="priority">Priority <span class="required">*</span></label>
+                <input type="number" id="priority" name="priority" class="form-control"
+                       min="1" max="9999" value="{{ vlanRule.priority }}" required>
+                <small class="form-text">Rule priority (lower number = higher priority). Rules are evaluated in priority order.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="description">Description</label>
+                <textarea id="description" name="description" class="form-control" rows="3"
+                          placeholder="Optional description for this rule">{{ vlanRule.description }}</textarea>
+                <small class="form-text">Optional description to help identify this rule.</small>
+            </div>
+
+            <div class="form-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="enabled" value="1" {% if vlanRule.enabled %}checked{% endif %}>
+                    <span>Enable this rule</span>
+                </label>
+                <small class="form-text">Disabled rules are ignored during VLAN assignment.</small>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Update VLAN Rule
+                </button>
+                <a href="/vlans" class="btn btn-secondary">
+                    Cancel
+                </a>
+                <button type="button" class="btn btn-danger" onclick="confirmDelete({{ vlanRule.id }})" style="margin-left: auto;">
+                    <i class="fas fa-trash"></i> Delete Rule
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Rule History -->
+<div class="panel">
+    <div class="panel-header">
+        <h3>Rule Information</h3>
+    </div>
+    <div class="panel-body">
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Created:</span>
+                <span class="info-value">{{ vlanRule.created_at|date('Y-m-d H:i:s') }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Last Updated:</span>
+                <span class="info-value">{{ vlanRule.updated_at|date('Y-m-d H:i:s') }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Active Sessions:</span>
+                <span class="info-value">{{ activeSessionCount }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Status:</span>
+                <span class="info-value">
+                    {% if vlanRule.enabled %}
+                        <span class="badge badge-success">Enabled</span>
+                    {% else %}
+                        <span class="badge badge-danger">Disabled</span>
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Test Assignment -->
+<div class="panel">
+    <div class="panel-header">
+        <h3>Test VLAN Assignment</h3>
+    </div>
+    <div class="panel-body">
+        <p>Test how this rule will match email addresses:</p>
+        <div class="form-group">
+            <label for="testEmail">Test Email Address</label>
+            <div style="display: flex; gap: 1rem;">
+                <input type="email" id="testEmail" class="form-control" placeholder="user@example.com" style="flex: 1;">
+                <button type="button" class="btn btn-primary" onclick="testAssignment()">
+                    <i class="fas fa-check-circle"></i> Test
+                </button>
+            </div>
+        </div>
+        <div id="testResult" style="display: none; margin-top: 1rem; padding: 1rem; border-radius: 4px;"></div>
+    </div>
+</div>
+
+<script>
+// Test VLAN assignment
+function testAssignment() {
+    const email = document.getElementById('testEmail').value;
+    if (!email) {
+        alert('Please enter an email address to test');
+        return;
+    }
+
+    const resultDiv = document.getElementById('testResult');
+    resultDiv.style.display = 'block';
+    resultDiv.className = 'alert alert-info';
+    resultDiv.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
+
+    fetch(`/vlans/test?email=${encodeURIComponent(email)}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.matched) {
+                resultDiv.className = 'alert alert-success';
+                resultDiv.innerHTML = `
+                    <i class="fas fa-check-circle"></i> <strong>Match Found!</strong><br>
+                    Email: <strong>${email}</strong><br>
+                    Matched Rule: <strong>${data.rule.domain} ${data.rule.key || '(default)'}</strong><br>
+                    VLAN ID: <strong>${data.vlan_id}</strong><br>
+                    User Type: <strong>${data.user_type}</strong>
+                `;
+            } else {
+                resultDiv.className = 'alert alert-warning';
+                resultDiv.innerHTML = `
+                    <i class="fas fa-exclamation-triangle"></i> <strong>No Match</strong><br>
+                    Email: <strong>${email}</strong><br>
+                    This email does not match any VLAN rules.
+                `;
+            }
+        })
+        .catch(error => {
+            resultDiv.className = 'alert alert-danger';
+            resultDiv.innerHTML = `<i class="fas fa-times-circle"></i> Error testing assignment: ${error.message}`;
+        });
+}
+
+// Confirm delete
+function confirmDelete(id) {
+    if (confirm('Are you sure you want to delete this VLAN rule? This action cannot be undone.')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/vlans/' + id + '/delete';
+
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrf_token';
+        csrfInput.value = '{{ csrf_token }}';
+        form.appendChild(csrfInput);
+
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+// Show example matching email
+document.getElementById('vlanForm').addEventListener('submit', function(e) {
+    const domain = document.getElementById('domain').value;
+    const key = document.getElementById('key').value;
+    const vlanId = document.getElementById('vlan_id').value;
+
+    const exampleEmail = key
+        ? 'user' + key + '@' + domain
+        : 'user@' + domain;
+
+    console.log('Rule will match emails like: ' + exampleEmail + ' -> VLAN ' + vlanId);
+});
+</script>
+
+<style>
+.required {
+    color: #dc2626;
+}
+
+.form-actions {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e5e7eb;
+    display: flex;
+    gap: 1rem;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.checkbox-label input {
+    margin-right: 0.5rem;
+}
+
+.alert {
+    padding: 1rem;
+    border-radius: 4px;
+    margin-bottom: 1.5rem;
+}
+
+.alert-warning {
+    background-color: #fef3c7;
+    border: 1px solid #f59e0b;
+    color: #92400e;
+}
+
+.alert-info {
+    background-color: #dbeafe;
+    border: 1px solid #3b82f6;
+    color: #1e3a8a;
+}
+
+.alert-success {
+    background-color: #d1fae5;
+    border: 1px solid #10b981;
+    color: #065f46;
+}
+
+.alert-danger {
+    background-color: #fee2e2;
+    border: 1px solid #ef4444;
+    color: #991b1b;
+}
+
+.info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+}
+
+.info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.info-label {
+    font-weight: 600;
+    color: #6b7280;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+}
+
+.info-value {
+    font-size: 1rem;
+    color: #111827;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.badge-success {
+    background-color: #d1fae5;
+    color: #065f46;
+}
+
+.badge-danger {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+</style>
+{% endblock %}

@@ -71,6 +71,14 @@ $routes = [
     'GET /users' => 'UsersController@index',
     'GET /users/create' => 'UsersController@create',
     'POST /users/create' => 'UsersController@store',
+
+    // VLAN Configuration
+    'GET /vlans' => 'VlanController@index',
+    'GET /vlans/create' => 'VlanController@create',
+    'POST /vlans/create' => 'VlanController@store',
+    'POST /vlans/import' => 'VlanController@import',
+    'GET /vlans/export' => 'VlanController@export',
+    'GET /vlans/test' => 'VlanController@test',
 ];
 
 // Dynamic routes with parameters
@@ -78,6 +86,11 @@ $dynamicRoutes = [
     '#^GET /users/(\d+)/edit$#' => ['UsersController', 'edit'],
     '#^POST /users/(\d+)/edit$#' => ['UsersController', 'update'],
     '#^POST /users/(\d+)/delete$#' => ['UsersController', 'delete'],
+
+    '#^GET /vlans/(\d+)/edit$#' => ['VlanController', 'edit'],
+    '#^POST /vlans/(\d+)/update$#' => ['VlanController', 'update'],
+    '#^POST /vlans/(\d+)/delete$#' => ['VlanController', 'delete'],
+    '#^POST /vlans/(\d+)/toggle$#' => ['VlanController', 'toggle'],
 ];
 
 // Try exact match first
